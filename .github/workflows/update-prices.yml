@@ -2,7 +2,10 @@ name: Update Tour Prices & Ratings (lasvegastour)
 
 on:
   schedule:
-    - cron: '0 6 * * 1,4'
+    # 06:17 UTC y no 06:00: GitHub avisa que las corridas programadas en punto son las que
+    # mas se atrasan o se descartan. Aca venian saliendo hasta 12 horas tarde, y la del
+    # jueves 3 dic 2026 no figuraba al dia siguiente.
+    - cron: '17 6 * * 1,4'
   workflow_dispatch:
 
 jobs:
