@@ -279,7 +279,8 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
         rating,
         reviewCount,
         provider,
-        lastUpdated
+        lastUpdated,
+        lastChecked
       },
   editorialRating,
       editorialReview,
@@ -487,6 +488,24 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
     "reviewBody": post.editorialReview
   }) : null;
 
+  // ========================================
+  // ✅ STRUCTURED DATA - WEBPAGE (fechas del control de precios)
+  // ========================================
+  // Solo existe si el cron ya controlo este tour (lastChecked). lastReviewed = ultimo control;
+  // dateModified = ultimo control en el que cambio precio, nota o reseñas (lastUpdated).
+  // Sin control no se declara ninguna fecha: en un tour nunca controlado, lastUpdated es el
+  // sello del importador, no un cambio comprobado.
+  const webPageSchema = post.getYourGuideData?.lastChecked ? cleanSchema({
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${SITE_URL}/tour/${post.slug.current}#webpage`,
+    "url": `${SITE_URL}/tour/${post.slug.current}`,
+    "name": post.seoTitle || post.title,
+    ...(finalProductSchema && { "mainEntity": { "@id": `${SITE_URL}/tour/${post.slug.current}#product` } }),
+    ...(post.getYourGuideData.lastUpdated && { "dateModified": post.getYourGuideData.lastUpdated }),
+    "lastReviewed": post.getYourGuideData.lastChecked
+  }) : null;
+
 
 
   return (
@@ -497,6 +516,16 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
           type="application/ld+json"
           dangerouslySetInnerHTML={{
             __html: JSON.stringify(finalProductSchema)
+          }}
+        />
+      )}
+
+      {/* Schema WebPage - fechas del control de precios */}
+      {webPageSchema && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(webPageSchema)
           }}
         />
       )}

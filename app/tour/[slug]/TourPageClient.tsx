@@ -16,6 +16,7 @@ import Breadcrumbs from '../../components/Breadcrumbs';
 import RatingDisplay from '../../components/RatingDisplay';
 import HubChips from '@/app/components/HubChips';
 import DriveTimeLine from '@/app/components/DriveTimeLine';
+import { checkedDateLabel } from '../../utils/checkedDate';
 
 
 
@@ -108,6 +109,16 @@ export default function TourPageClient({
               <span style={{ color: '#999' }}>•</span>
               <span>Provided by:</span>
               <span style={{ fontWeight: '600', color: '#e91e63' }}>{post.getYourGuideData.provider}</span>
+            </span>
+          )}
+          {/* Ultimo control de precio y reseñas: sale de lastChecked. Sin fecha no se muestra. */}
+          {checkedDateLabel(post.getYourGuideData?.lastChecked) && (
+            <span style={{ fontSize: '14px', color: '#5f6368', display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span style={{ color: '#999' }}>•</span>
+              <span>
+                Price and reviews checked:{' '}
+                <time dateTime={post.getYourGuideData.lastChecked}>{checkedDateLabel(post.getYourGuideData.lastChecked)}</time>
+              </span>
             </span>
           )}
         </div>

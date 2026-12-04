@@ -131,8 +131,21 @@ function recalcDerivados(body, propioPrice, tabla) {
   return { body: nb, changes };
 }
 
+// ── fecha del control ───────────────────────────────────
+// Es el momento en que el ingest le pidio este producto a Viator (updated_at del corpus), no
+// la hora en que corre este script: con un corpus viejo en disco, "ahora" seria una fecha falsa.
+// Solo cuenta como control si Viator devolvio precio (un producto inactivo viene sin precio) y
+// si es posterior al ultimo control ya sellado. Si no, devuelve null y no se sella nada.
+function fechaDeControl(tour, prod) {
+  if (prod.price == null || !prod.updatedAt) return null;
+  const t = new Date(prod.updatedAt).getTime();
+  if (Number.isNaN(t)) return null;
+  if (tour.lastChecked && new Date(tour.lastChecked).getTime() >= t) return null;
+  return prod.updatedAt;
+}
+
 // ── procesar UN tour: precio y/o rating/reviews ─────────
-async function aplicarCambio(tour, prod) {
+async function aplicarCambio(tour, prod, checkedAt) {
   const oldPrice = Number(tour.oldPrice);
   const newPrice = prod.price != null ? Number(prod.price) : oldPrice;
   const oldRating = tour.oldRating, newRating = prod.rating != null ? prod.rating : oldRating;
@@ -147,6 +160,12 @@ async function aplicarCambio(tour, prod) {
   if (priceChanged) setObj['tourInfo.price'] = newPrice;
   if (oldRating !== newRating) setObj['getYourGuideData.rating'] = newRating;
   if (oldReviews !== newReviews) setObj['getYourGuideData.reviewCount'] = newReviews;
+  // lastChecked = ultimo control; lastUpdated = ultimo control en el que algo cambio.
+  if (checkedAt && (priceChanged || ratingChanged)) {
+    setObj['getYourGuideData.lastChecked'] = checkedAt;
+    setObj['getYourGuideData.lastUpdated'] = checkedAt;
+    log.push(`FECHAS: lastChecked y lastUpdated = ${checkedAt}`);
+  }
 
   // (1) PROPIO en su pagina: precio en prosa + rating/reviews en prosa
   let bodyPropio = tour.body;
@@ -183,7 +202,7 @@ async function aplicarCambio(tour, prod) {
   }
 
   if (EXECUTE && (priceChanged || ratingChanged)) {
-    await sanity.patch(tour._id).set({ ...setObj, body: bodyPropio }).commit();
+    await sanity.patch(tour._id).setIfMissing({ getYourGuideData: {} }).set({ ...setObj, body: bodyPropio }).commit();
   }
 
   // (2) AJENO: solo si cambio el PRECIO (el rating ajeno no se cita en prosa)
@@ -284,8 +303,8 @@ async function main() {
   if (dead404.size) console.log(`Codigos muertos en Viator (404) detectados por el ingest: ${dead404.size}\n`);
 
   const q = slugArg
-    ? `*[_type=="post" && slug.current=="${slugArg}" && !(_id in path("drafts.**"))]{ _id, title, "slug":slug.current, "cat":category->slug.current, "oldPrice":tourInfo.price, "oldRating":getYourGuideData.rating, "oldReviews":getYourGuideData.reviewCount, "url":getYourGuideUrl, seoDescription, editorialReview, faqs, body }`
-    : `*[_type=="post" && defined(tourInfo.price) && defined(getYourGuideUrl) && (activeOnGyg != false) && !(_id in path("drafts.**"))]{ _id, title, "slug":slug.current, "cat":category->slug.current, "oldPrice":tourInfo.price, "oldRating":getYourGuideData.rating, "oldReviews":getYourGuideData.reviewCount, "url":getYourGuideUrl, seoDescription, editorialReview, faqs, body }`;
+    ? `*[_type=="post" && slug.current=="${slugArg}" && !(_id in path("drafts.**"))]{ _id, title, "slug":slug.current, "cat":category->slug.current, "oldPrice":tourInfo.price, "oldRating":getYourGuideData.rating, "oldReviews":getYourGuideData.reviewCount, "lastChecked":getYourGuideData.lastChecked, "url":getYourGuideUrl, seoDescription, editorialReview, faqs, body }`
+    :`*[_type=="post" && defined(tourInfo.price) && defined(getYourGuideUrl) && (activeOnGyg != false) && !(_id in path("drafts.**"))]{ _id, title, "slug":slug.current, "cat":category->slug.current, "oldPrice":tourInfo.price, "oldRating":getYourGuideData.rating, "oldReviews":getYourGuideData.reviewCount, "lastChecked":getYourGuideData.lastChecked, "url":getYourGuideUrl, seoDescription, editorialReview, faqs, body }`;
 
   const tours = await sanity.fetch(q);
   console.log(`${tours.length} tours a revisar\n`);
@@ -294,6 +313,8 @@ async function main() {
   const changedSlugs = [];
   const skippedList = [];
   const deadList = [];
+  const soloFecha = [];   // controlados sin cambio: solo se les sella lastChecked
+  let sinFecha = 0;       // controlados a los que no corresponde sellar (sin precio de Viator, o fecha no posterior)
 
   for (const tour of tours) {
     const code = cleanCode(tour.url);
@@ -337,7 +358,13 @@ async function main() {
     const ratingChanged = (prod.rating != null && prod.rating !== tour.oldRating)
       || (prod.reviewCount != null && prod.reviewCount !== tour.oldReviews);
 
-    if (!priceChanged && !ratingChanged) { unchanged++; continue; }
+    const checkedAt = fechaDeControl(tour, prod);
+
+    if (!priceChanged && !ratingChanged) {
+      unchanged++;
+      if (checkedAt) soloFecha.push({ _id: tour._id, checkedAt }); else sinFecha++;
+      continue;
+    }
 
     if (priceChanged) {
       const issues = validatePrice(oldPrice, newPrice);
@@ -349,11 +376,30 @@ async function main() {
     }
 
     console.log(`--- ${tour.slug}`);
-    const { log } = await aplicarCambio(tour, prod);
+    const { log } = await aplicarCambio(tour, prod, checkedAt);
     log.forEach(l => console.log('    ' + l));
+    if (!checkedAt) sinFecha++;
     changed++;
     changedSlugs.push(tour.slug);
   }
+
+  // Sello de lastChecked en los controlados sin cambio. De a 100 por transaccion.
+  // lastUpdated no se toca: en estos no cambio nada.
+  if (soloFecha.length) {
+    if (EXECUTE) {
+      for (let i = 0; i < soloFecha.length; i += 100) {
+        const tx = sanity.transaction();
+        for (const s of soloFecha.slice(i, i + 100)) {
+          tx.patch(s._id, p => p.setIfMissing({ getYourGuideData: {} }).set({ 'getYourGuideData.lastChecked': s.checkedAt }));
+        }
+        await tx.commit();
+      }
+      console.log(`\nFecha de control sellada en ${soloFecha.length} tours sin cambio`);
+    } else {
+      console.log(`\nDRY -> sellaria lastChecked en ${soloFecha.length} tours sin cambio (ej. ${soloFecha[0].checkedAt})`);
+    }
+  }
+  if (sinFecha) console.log(`Sin sello de fecha: ${sinFecha} (Viator no dio precio, o el corpus no es posterior al ultimo control)`);
 
   console.log(`\n========================================`);
   console.log(`Cambiados: ${changed} | Sin cambio: ${unchanged} | Bloqueados: ${blocked} | Muertos nuevos: ${deadNew} | Sin corpus: ${noCorpus} | Salteados (titulo no matchea): ${skipped}`);

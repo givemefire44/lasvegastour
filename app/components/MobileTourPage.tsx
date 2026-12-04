@@ -12,6 +12,7 @@ import RatingDisplay from './RatingDisplay';
 import HubChips from './HubChips';
 import DriveTimeLine from './DriveTimeLine';
 import type { GeoDestination } from '@/lib/driveTimeLine';
+import { checkedDateLabel } from '../utils/checkedDate';
 
 interface MobileTourPageProps {
   post: {
@@ -39,6 +40,7 @@ interface MobileTourPageProps {
       rating: number;
       reviewCount: number;
       lastUpdated?: string;
+      lastChecked?: string;
     };
     tourInfo?: {
       duration?: string;
@@ -148,7 +150,15 @@ export default function MobileTourPage({
             />
           </div>
         )}
-        
+
+        {/* Ultimo control de precio y reseñas: sale de lastChecked. Sin fecha no se muestra. */}
+        {checkedDateLabel(post.getYourGuideData?.lastChecked) && (
+          <p style={{ margin: '0 0 8px 0', fontSize: '13px', color: '#5f6368', textAlign: 'center' }}>
+            Price and reviews checked:{' '}
+            <time dateTime={post.getYourGuideData!.lastChecked}>{checkedDateLabel(post.getYourGuideData!.lastChecked)}</time>
+          </p>
+        )}
+
         {/* BREADCRUMBS MOBILE MINIMALISTAS */}
         <div className="mobile-breadcrumbs">
           <Breadcrumbs items={[

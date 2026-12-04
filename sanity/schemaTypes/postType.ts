@@ -316,8 +316,15 @@ export const postType = defineType({
           name: 'lastUpdated',
           type: 'datetime',
           title: 'Last Updated',
-          description: 'When you last checked GetYourGuide for this data',
+          description: 'Ultimo control en el que cambio el precio, la nota o las reseñas. Lo sella el cron (y el importador al dar de alta).',
           initialValue: () => new Date().toISOString()
+        }),
+        defineField({
+          name: 'lastChecked',
+          type: 'datetime',
+          title: 'Last Checked',
+          description: 'Ultimo control de precio y reseñas contra Viator, haya cambiado algo o no. Lo sella el cron; es la fecha que se muestra en la ficha.',
+          readOnly: true
         })
       ],
       preview: {

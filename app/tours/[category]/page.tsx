@@ -272,7 +272,7 @@ export default async function ToursCategory({ params }: PageProps) {
                 "price": post.tourInfo.price,
                 "priceCurrency": post.tourInfo.currency || "USD",
                 "availability": "https://schema.org/InStock",
-                "validFrom": new Date().toISOString().split('T')[0],
+                // Sin validFrom: salia de la fecha del dia, no de un dato del operador.
                 "url": `https://lasvegastour.com/tour/${post.slug.current}`
               }
             }),
