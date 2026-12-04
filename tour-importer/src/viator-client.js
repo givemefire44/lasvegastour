@@ -276,13 +276,37 @@ export async function fetchViatorTour(productCode, opts = {}) {
   const detail = await viatorGet(`/products/${productCode}`);
 
   // 2) precio: el detalle no trae monto; lo sacamos de schedules (o de opts.price si vino del extract)
+  // /availability/schedules devuelve el precio en la moneda del OPERADOR (casi siempre USD en Las Vegas,
+  // pero no siempre: hay operadores en GBP) y no acepta pedir otra. Hasta el 3 dic 2026 ese numero se
+  // guardaba como si fueran dolares. Ahora: si el operador no cotiza en USD, el precio en dolares se le
+  // pide a Viator por /search/freetext con currency USD. No se convierte aca. Igual que en colosseumroman.
   let price = opts.price ?? null;
-  if (price == null) {
-    try {
-      const sched = await viatorGet(`/availability/schedules/${productCode}`);
-      price = sched?.summary?.fromPrice ?? null;
-    } catch (e) {
-      console.log(`   WARN schedules: ${e.message} (price queda null)`);
+  let supplierPrice = null, supplierCurrency = null;
+  try {
+    const sched = await viatorGet(`/availability/schedules/${productCode}`);
+    supplierPrice = sched?.summary?.fromPrice ?? null;
+    supplierCurrency = sched?.currency ?? null;
+  } catch (e) {
+    console.log(`   WARN schedules: ${e.message} (precio del operador queda null)`);
+  }
+  if (price == null && supplierPrice != null) {
+    if (supplierCurrency === 'USD') {
+      price = supplierPrice;
+    } else {
+      for (const searchTerm of [productCode, detail.title || '']) {
+        if (!searchTerm || price != null) continue;
+        try {
+          const found = ((await viatorPost('/search/freetext', {
+            searchTerm, currency: 'USD',
+            searchTypes: [{ searchType: 'PRODUCTS', pagination: { start: 1, count: 20 } }]
+          }))?.products?.results || []).find((p) => p.productCode === productCode);
+          const cur = found?.pricing?.currency;
+          if (found && (cur == null || cur === 'USD')) price = found?.pricing?.summary?.fromPrice ?? null;
+        } catch (e) {
+          console.log(`   WARN freetext: ${e.message}`);
+        }
+      }
+      if (price == null) console.log(`   WARN: sin precio en USD (operador: ${supplierCurrency ?? '?'} ${supplierPrice}); price queda null, NO se usa el del operador`);
     }
   }
 
@@ -298,6 +322,8 @@ export async function fetchViatorTour(productCode, opts = {}) {
 
   // 4) mapeo puro
   const tourData = mapProductToTourData(detail, { price, locationNames });
+  tourData.supplierPrice = supplierPrice;
+  tourData.supplierCurrency = supplierCurrency;
 
   console.log('Datos extraidos exitosamente (Viator)');
   console.log(`   Titulo: ${tourData.title}`);
