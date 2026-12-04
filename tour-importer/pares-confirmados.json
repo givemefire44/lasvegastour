@@ -1,0 +1,20 @@
+{
+  "_que_es": "Tours cuyo titulo en el sitio esta tan reescrito que no comparte dos palabras con el de Viator, y que el cron salteaba. Cada par slug -> codigo de Viator fue comparado a mano: mismo operador y misma duracion en Sanity y en Viator. El cron acepta estos pares aunque el titulo no coincida. Si el codigo de la URL del tour deja de ser el de aca, el par ya no vale y el tour se vuelve a saltear.",
+  "_revisado": "2026-12-04",
+  "pares": {
+    "ghost-town-atv-desert-ride-with-figure-8-track-vegas": "109398P1",
+    "24-hour-self-drive-atv-rental-mojave-desert-vegas": "482338P1",
+    "piano-man-vegas-elton-john-billy-joel-tribute-show": "3072P42",
+    "vegas-private-photo-session-strip-fremont-experience": "37094P41",
+    "3-day-southwest-parks-tour-6-destinations-from-vegas": "73781P2",
+    "colorado-river-kayak-hot-springs-dam-base-adventure": "39939P5",
+    "3-hour-can-am-utv-desert-ride-with-private-pickup-vegas": "302925P2",
+    "vegas-monster-party-bus-3-vip-clubs-strip-transport": "441472P1",
+    "vegas-quick-marriage-license-signing-15-min-legal-service": "101510P1",
+    "hoover-dam-power-plant-interior-tour-from-las-vegas": "3533P15",
+    "4-5-hour-utv-desert-and-machine-gun-combo-adventure-vegas": "13920P9",
+    "private-utv-mining-district-adventure-las-vegas": "13920P12",
+    "pro-track-racing-adventure-with-coaching-las-vegas": "104700P2",
+    "vegas-mentalist-show-gerry-mccambridge-mind-reading": "3072LASMEN"
+  }
+}

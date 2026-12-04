@@ -17,7 +17,8 @@ import { config } from './config.js';
 import { createClient } from '@sanity/client';
 import fs from 'fs';
 
-const codeFromUrl = url => (String(url || '').match(/d\d+-([0-9A-Za-z]+)/) || [])[1] || null;
+// El "_" es parte del codigo: 5847NIGHT_TZ y 5847NIGHT son dos productos distintos de Viator.
+const codeFromUrl = url => (String(url || '').match(/d\d+-([0-9A-Za-z_]+)/) || [])[1] || null;
 
 async function codesFromSanity() {
   const sanity = createClient({
@@ -53,7 +54,16 @@ async function main() {
   const failures = [];
   for (const { code, slug } of targets) {
     try {
-      const data = await fetchViatorTour(code);
+      // Se pide el codigo entero. Si Viator no lo conoce y trae "_", se prueba sin el sufijo
+      // (por si fuera tracking pegado) y se guarda bajo ese codigo corto, que es el segundo
+      // que busca el cron.
+      let data, usado = code;
+      try { data = await fetchViatorTour(code); }
+      catch (e) {
+        if (!code.includes('_')) throw e;
+        usado = code.split('_')[0];
+        data = await fetchViatorTour(usado);
+      }
       if (!data?.title) { console.log(`skip (no-data): ${code}`); skipped++; continue; }
       const nAI = (data.additionalInfo || []).length;
       const nIt = (data.itinerary || []).length;
@@ -61,7 +71,7 @@ async function main() {
       if (DRY) {
         console.log(`would upsert: ${code}  | ${data.title.slice(0, 50)}  | additionalInfo:${nAI} ${itFlag}`);
       } else {
-        upsertProduct({ ...data, productCode: code, sourceUrl: data.url || null });
+        upsertProduct({ ...data, productCode: usado, sourceUrl: data.url || null });
         console.log(`upserted: ${code}  | ${data.title.slice(0, 50)}  | additionalInfo:${nAI} ${itFlag}`);
       }
       ok++;

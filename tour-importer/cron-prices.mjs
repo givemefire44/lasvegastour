@@ -36,8 +36,16 @@ const sanity = createClient({
 });
 
 const codeFromUrl = url => (String(url || '').match(/d\d+-([0-9A-Za-z_]+)/) || [])[1] || null;
-// code limpio: saca sufijo de tracking pegado con _ (ej 5847NIGHT_TZ -> 5847NIGHT)
+// code limpio: sin lo que viene despues de un "_". Solo se usa si el codigo entero no esta en el
+// corpus: 5847NIGHT_TZ es un producto distinto de 5847NIGHT (medido el 4 dic 2026: cortarlo
+// apuntaba el tour de Red Rock al vuelo nocturno del Strip, y el cron lo salteaba por titulo).
 const cleanCode = url => { const c = codeFromUrl(url); return c ? c.split('_')[0] : null; };
+
+// Pares slug -> codigo comparados a mano (mismo operador y duracion), para titulos muy reescritos.
+const PARES = (() => {
+  try { return JSON.parse(fs.readFileSync('./pares-confirmados.json', 'utf8')).pares || {}; }
+  catch { return {}; }
+})();
 // tokens significativos del titulo (para verificar matching Sanity<->corpus)
 const titleTokens = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ' ').split(/\s+/).filter(w => w.length > 3);
 // ¿el tour de Sanity matchea al producto del corpus? (>=2 palabras de titulo en comun)
@@ -317,8 +325,10 @@ async function main() {
   let sinFecha = 0;       // controlados a los que no corresponde sellar (sin precio de Viator, o fecha no posterior)
 
   for (const tour of tours) {
-    const code = cleanCode(tour.url);
-    const prod = code ? getProduct(code) : null;
+    // Primero el codigo entero de la URL; el cortado en "_" solo si el entero no esta en el corpus.
+    const fullCode = codeFromUrl(tour.url);
+    let code = fullCode, prod = fullCode ? getProduct(fullCode) : null;
+    if (!prod && fullCode && fullCode.includes('_')) { code = cleanCode(tour.url); prod = getProduct(code); }
     if (!prod) {
       // ¿es un MUERTO confirmado por Viator (404)? -> marcar activeOnGyg=false + juntar para mail
       if (code && dead404.has(code)) {
@@ -345,7 +355,8 @@ async function main() {
     }
 
     // GUARDRAIL: si el titulo de Sanity no matchea el del corpus, NO tocar (URL sucia / code cruzado)
-    if (!titlesMatch(tour.title, prod.title)) {
+    // Excepcion: el par slug -> codigo esta en pares-confirmados.json y el codigo sigue siendo ese.
+    if (!titlesMatch(tour.title, prod.title) && PARES[tour.slug] !== code) {
       skipped++;
       skippedList.push(`${tour.slug}: "${tour.title.slice(0,35)}" != corpus "${(prod.title||'').slice(0,35)}"`);
       continue;
