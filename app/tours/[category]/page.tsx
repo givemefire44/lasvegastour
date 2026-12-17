@@ -408,7 +408,7 @@ export default async function ToursCategory({ params }: PageProps) {
           ) : (
             <div style={{
               display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(min(260px, 100%), 1fr))',
               gap: '20px'
             }}>
               {posts.map((post: any) => {
@@ -422,10 +422,7 @@ export default async function ToursCategory({ params }: PageProps) {
                       borderRadius: '12px',
                       overflow: 'hidden',
                       boxShadow: '0 2px 15px rgba(0,0,0,0.08)',
-                      cursor: 'pointer',
-                      minWidth: '260px',
-                      maxWidth: '300px',
-                      justifySelf: 'center'
+                      cursor: 'pointer'
                     }}
                   >
                     <a 
