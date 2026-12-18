@@ -22,20 +22,41 @@ const MIN_HEIGHT = 600;
 /**
  * Descarga una imagen desde una URL
  */
-async function downloadImage(url, filepath) {
+// Sigue redirecciones (el CDN de Viator/Tripadvisor responde 301 hacia otro host).
+// Fotos de Viator: la API entrega como máximo 720x480, pero esa URL redirige a la foto original
+// con un parámetro que la achica (…/photo-o/…/caption.jpg?w=720&h=480). Medido el 12 dic 2026 en
+// una foto del Circuito Chico: sin el parámetro, 1349x899; el servidor no agranda más allá del
+// original. Se pide un ancho de hasta ANCHO_FOTO y el alto proporcional.
+const ANCHO_FOTO = 1600;
+function fotoGrande(u) {
+  if (u.hostname === 'dynamic-media-cdn.tripadvisor.com' && u.searchParams.has('w')) {
+    u.searchParams.set('w', String(ANCHO_FOTO));
+    u.searchParams.set('h', '-1');
+  }
+  return u;
+}
+
+async function downloadImage(url, filepath, saltos = 0) {
   return new Promise((resolve, reject) => {
     const protocol = url.startsWith('https') ? https : http;
-    
-    const file = fs.createWriteStream(filepath);
-    
+
     protocol.get(url, (response) => {
+      if ([301, 302, 303, 307, 308].includes(response.statusCode) && response.headers.location) {
+        response.resume();
+        if (saltos >= 5) { reject(new Error('Failed to download: too many redirects')); return; }
+        const destino = fotoGrande(new URL(response.headers.location, url)).toString();
+        downloadImage(destino, filepath, saltos + 1).then(resolve, reject);
+        return;
+      }
       if (response.statusCode !== 200) {
+        response.resume();
         reject(new Error(`Failed to download: ${response.statusCode}`));
         return;
       }
-      
+
+      const file = fs.createWriteStream(filepath);
       response.pipe(file);
-      
+
       file.on('finish', () => {
         file.close();
         resolve(filepath);
