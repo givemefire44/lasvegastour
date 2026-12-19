@@ -379,6 +379,34 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
    `, { slug }, cacheConfig);
 
   // ========================================
+  // ✅ STRUCTURED DATA - EDITORIAL REVIEW
+  // ========================================
+  // Va anidada en el Product ("review"), no en un script aparte (19 dic 2026): con el Review
+  // suelto y itemReviewed por @id, Google no lo unia al producto y avisaba "Falta el campo review".
+  // Es la nota editorial propia; aggregateRating no va porque las reseñas son de terceros.
+  const editorialReview = (post.editorialRating && post.editorialReview) ? {
+    "@type": "Review",
+    "reviewRating": {
+      "@type": "Rating",
+      "ratingValue": post.editorialRating,
+      "bestRating": 5,
+      "worstRating": 1
+    },
+    "author": {
+      "@type": "Organization",
+      "name": "LasVegasTour Editorial Team",
+      "url": "https://lasvegastour.com"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": SITE_NAME,
+      "url": SITE_URL
+    },
+    "datePublished": post.editorialDate || post.publishedAt,
+    "reviewBody": post.editorialReview
+  } : null;
+
+  // ========================================
   // ✅ STRUCTURED DATA - PRODUCT UNIFICADO
   // ========================================
   const productSchema = post.tourInfo ? {
@@ -399,16 +427,20 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
       || post.mainImage?.asset?.url 
       || `${SITE_URL}/images/default-tour.jpg`,
 
-    // Solo lo que el feed respalda: precio y moneda (cron de Viator, lun y jue). Sin availability
-    // ni validFrom/priceValidUntil: no hay dato de plazas ni de vigencia detras.
+    // Precio y moneda salen del feed (cron de Viator, lun y jue). availability = InStock como en
+    // LuxorGuide (19 dic 2026, Search Console lo pedia): dice que el tour esta a la venta, no que
+    // haya plazas un dia dado. Sin validFrom/priceValidUntil: no hay dato de vigencia detras.
     ...(post.tourInfo.price && post.tourInfo.currency && {
       "offers": {
         "@type": "Offer",
+        "availability": "https://schema.org/InStock",
         "price": Number(post.tourInfo.price),
         "priceCurrency": post.tourInfo.currency,
         "url": `${SITE_URL}/tour/${post.slug.current}`
       }
     }),
+
+    ...(editorialReview && { "review": editorialReview }),
 
     // LasVegasTour es el editor, no el operador: brand y provider son la empresa que hace el tour.
     ...(post.getYourGuideData?.provider && {
@@ -458,35 +490,6 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
 
 
   
-
-// ========================================
-  // ✅ STRUCTURED DATA - EDITORIAL REVIEW
-  // ========================================
-  const reviewSchema = (post.editorialRating && post.editorialReview) ? cleanSchema({
-    "@context": "https://schema.org",
-    "@type": "Review",
-    "itemReviewed": {
-      "@id": `${SITE_URL}/tour/${post.slug.current}#product`
-    },
-    "reviewRating": {
-      "@type": "Rating",
-      "ratingValue": post.editorialRating,
-      "bestRating": 5,
-      "worstRating": 1
-    },
-    "author": {
-      "@type": "Organization",
-      "name": "LasVegasTour Editorial Team",
-      "url": "https://lasvegastour.com"
-    },
-    "publisher": {
-      "@type": "Organization",
-      "name": SITE_NAME,
-      "url": SITE_URL
-    },
-    "datePublished": post.editorialDate || post.publishedAt,
-    "reviewBody": post.editorialReview
-  }) : null;
 
   // ========================================
   // ✅ STRUCTURED DATA - WEBPAGE (fechas del control de precios)
@@ -542,15 +545,6 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
 
       
 
-      {/* Schema Editorial Review */}
-      {reviewSchema && (
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(reviewSchema)
-          }}
-        />
-      )}
       
 {/* Schema FAQPage - Structured FAQs */}
 {post.faqs && post.faqs.length > 0 && (
@@ -587,7 +581,9 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
                 '@type': 'ListItem',
                 'position': i + 1,
                 'item': {
-                  '@type': 'Product',
+                  // TouristTrip, como LuxorGuide: con Product, Search Console pedia review,
+                  // aggregateRating y datos de comerciante para cada tour comparado.
+                  '@type': 'TouristTrip',
                   'name': tour.title,
                   'url': `https://lasvegastour.com/tour/${tour.slug?.current}`,
                   'description': tour.seoDescription || `${tour.title} - Expert-guided tour in Las Vegas`,
@@ -596,13 +592,11 @@ export default async function TourPage({ params }: { params: Promise<{ slug: str
                     'offers': {
                       '@type': 'Offer',
                       'price': Number(tour.tourInfo.price),
-                      'priceCurrency': tour.tourInfo?.currency || 'USD'
+                      'priceCurrency': tour.tourInfo?.currency || 'USD',
+                      'availability': 'https://schema.org/InStock'
                     }
-                  } : {}),
-                  // Duracion como additionalProperty: "duration" no existe en Product (15 nov 2026).
-                  ...(tour.tourInfo?.duration && formatDurationISO(tour.tourInfo.duration) ? {
-                    'additionalProperty': [{ '@type': 'PropertyValue', 'name': 'Duration', 'value': formatDurationISO(tour.tourInfo.duration) }]
                   } : {})
+                  // Sin duracion: "duration" y "additionalProperty" no existen en TouristTrip.
                 }
               }))
             }))
