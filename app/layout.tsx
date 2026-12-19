@@ -1,5 +1,6 @@
 import "./globals.css";
 import MinimalHeader from "./components/MinimalHeader";
+import ViatorLander from "./components/ViatorLander";
 import CookieBanner from "./components/CookieBanner";
 import ScrollToTop from "./components/ScrollToTop";
 import Script from 'next/script';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body suppressHydrationWarning={true}>
         <MinimalHeader />
         <main>{children}</main>
+        <ViatorLander />
         
         {/* SCROLL TO TOP - GLOBAL PARA TODAS LAS PÁGINAS */}
         <ScrollToTop />
